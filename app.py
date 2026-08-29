@@ -1,29 +1,19 @@
 import streamlit as st
 import cv2
 import numpy as np
-from cv2_enumerate_cameras import enumerate_cameras
 
-# Set up the Streamlit page
-st.set_page_config(page_title="Object Measurement", layout="wide")
-st.title("Live Object Measurement")
+st.set_page_config(page_title="Object Measurement", layout="centered")
+st.title("📏 Object Dimension Measurement")
 
 # Sidebar settings
 st.sidebar.header("Settings")
-
-# Get available cameras for the dropdown
-available_cameras = {f"{cam.index}: {cam.name}": cam.index for cam in enumerate_cameras()}
-if not available_cameras:
-    available_cameras = {"0: Default Webcam": 0}
-
-selected_cam_name = st.sidebar.selectbox("Select Camera", list(available_cameras.keys()))
-camera_index = available_cameras[selected_cam_name]
-
-# Allow dynamic adjustment of the reference object size
 reference_width = st.sidebar.number_input("Reference Width (cm)", min_value=0.1, value=8.56, step=0.1)
 
-run = st.sidebar.checkbox("Start Video Feed")
+def get_object_dimensions(image_bytes, ref_width):
+    # Convert uploaded image bytes to OpenCV format
+    file_bytes = np.asarray(bytearray(image_bytes.read()), dtype=np.uint8)
+    frame = cv2.imdecode(file_bytes, 1)
 
-def get_object_dimensions(frame, ref_width):
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     blurred = cv2.GaussianBlur(gray, (7, 7), 0)
     
@@ -64,29 +54,11 @@ def get_object_dimensions(frame, ref_width):
                     (box[0][0] - 15, box[0][1] - 15), 
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
 
-    return frame
+    return cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
-# Video streaming section
-frame_window = st.image([])
+# Browser camera capture
+img_file_buffer = st.camera_input("Capture an image with the reference item on the far left")
 
-if run:
-    cap = cv2.VideoCapture(camera_index)
-    
-    while run:
-        ret, frame = cap.read()
-        if not ret:
-            st.error("Failed to capture video.")
-            break
-            
-        # Process frame
-        processed_frame = get_object_dimensions(frame, reference_width)
-        
-        # Streamlit expects RGB colors, OpenCV uses BGR
-        processed_frame = cv2.cvtColor(processed_frame, cv2.COLOR_BGR2RGB)
-        
-        # Update the image placeholder
-        frame_window.image(processed_frame)
-        
-    cap.release()
-else:
-    st.write("Check the 'Start Video Feed' box in the sidebar to begin.")
+if img_file_buffer is not None:
+    processed_image = get_object_dimensions(img_file_buffer, reference_width)
+    st.image(processed_image, caption="Measured Objects", use_container_width=True)
